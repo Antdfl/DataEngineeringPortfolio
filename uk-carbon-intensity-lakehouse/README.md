@@ -6,7 +6,7 @@ This project answers that question for the 14 regions of Great Britain. It inges
 
 **Status:** 🚧 in progress, target December 2026. Ingestion, bronze, silver, gold, metric views, automated checks, the dashboard and the Databricks App are complete; Genie and a rehearsal of the setup on an empty workspace are next.
 
-> 📊 *Dashboard screenshot: coming before the project is closed.*
+![UK Carbon Intensity dashboard: latest half hour, regions by intensity class, average intensity by day and hour, generation mix in the best and worst hour](docs/dashboard.png)
 
 The detailed design (measured API behaviour, decisions layer by layer, data quality rules, orchestration) is in **[docs/design.md](docs/design.md)**.
 
