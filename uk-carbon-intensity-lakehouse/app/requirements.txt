@@ -1,0 +1,7 @@
+# Modified from the Databricks Apps 'Hello world' Streamlit template. Template license: LICENSE_DATABRICKS_TEMPLATE in this folder.
+# To install: create the app from that template, then overwrite app.py, app.yaml and requirements.txt with these files.
+-c constraints.txt
+streamlit~=1.66.1
+pandas~=2.3.3
+databricks-sql-connector
+databricks-sdk

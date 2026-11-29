@@ -1,0 +1,10 @@
+# Modified from the Databricks Apps 'Hello world' Streamlit template. Template license: LICENSE_DATABRICKS_TEMPLATE in this folder.
+# To install: create the app from that template, then overwrite app.py, app.yaml and requirements.txt with these files.
+command: [
+  "streamlit",
+  "run",
+  "server.py"
+]
+env:
+  - name: "DATABRICKS_WAREHOUSE_ID"
+    valueFrom: "sql-warehouse"
