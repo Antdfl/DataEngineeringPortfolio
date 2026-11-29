@@ -170,14 +170,14 @@ if periods is not None:
         w_end = (fc.loc[i, "start_utc"] + timedelta(minutes=30)).tz_convert(LONDON)
         end_txt = w_end.strftime("%H:%M") + (" (next day)" if w_end.date() > w_start.date() else "")
 
-    fl, fr = st.columns([1, 2])
-    with fl:
+        fl, fr = st.columns([1, 2])
+        with fl:
             st.caption("Greenest window in the next 48 hours")
             st.markdown(f"**{w_start.strftime('%a %d %b')}**")
             st.markdown(f"## {w_start.strftime('%H:%M')} to {end_txt}")
             st.caption(f"{rolling[i]:.0f} gCO2/kWh on average. "
                        "Forecast windows start on the hour or half hour.")
-    with fr:
+        with fr:
             chart_df = fc.assign(time_london=fc["start_utc"].dt.tz_convert(LONDON).dt.tz_localize(None))
             band_df = pd.DataFrame({"start": [w_start.tz_localize(None)],
                                     "end": [w_end.tz_localize(None)]})

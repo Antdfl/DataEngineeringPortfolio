@@ -651,7 +651,7 @@ The app was created from the Databricks template *Hello world* for Streamlit. Of
 | `app.yaml` | `command`: `streamlit run server.py` | The `env` section with `valueFrom` |
 | `requirements.txt` | `-c constraints.txt`, `streamlit`, `pandas` | `databricks-sql-connector`, `databricks-sdk` |
 
-The other five files of the template (`server.py`, `security.py`, `app_diagnostics.py`, `constraints.txt`, `manifest.yaml`) were not changed and are not in the repository: they come from the template when the app is created. The app is installed by creating it from the template and overwriting the three files (README, How to Reproduce).
+The other five files of the template (`server.py`, `security.py`, `app_diagnostics.py`, `constraints.txt`, `manifest.yaml`) were not changed and are not in the repository: they come from the template when the app is created. The app is installed by creating it from the template and overwriting the three files (README, How to Reproduce). The app was built and tested with the template at commit `ab1643d9535445c776cd927bd7c86d93c0f78e3f` of [databricks/app-templates](https://github.com/databricks/app-templates) (2026-11-25, folder `streamlit-hello-world-app`): if the template changes, the five files can be taken from that commit.
 
 The template is distributed under a Databricks licence, which allows copying and redistribution within the use of Databricks services, provided that the licence is included, modified files are marked, and notices are kept. A copy is in `app/LICENSE_DATABRICKS_TEMPLATE`, and each modified file says so at the top. The rest of the repository is under GPL v3; the template parts are not.
 
