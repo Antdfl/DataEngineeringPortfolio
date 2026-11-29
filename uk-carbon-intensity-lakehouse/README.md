@@ -2,9 +2,9 @@
 
 > **In which hour is the electricity of my region cleanest?** For example, when should I start the washing machine?
 
-This project answers that question for the 14 regions of Great Britain. It ingests carbon intensity and generation mix data every day from the public Carbon Intensity API (NESO), processes it through a **medallion architecture** (bronze, silver, gold) on **Databricks Free Edition**, and exposes every formula once, in **Unity Catalog metric views**, for the dashboard and any other tool.
+This project answers that question for the 14 regions of Great Britain. It ingests carbon intensity and generation mix data every day from the public Carbon Intensity API (NESO), processes it through a **medallion architecture** (bronze, silver, gold) on **Databricks Free Edition**, and exposes every formula once, in **Unity Catalog metric views**, for the dashboard, a **Databricks App** and any other tool.
 
-**Status:** 🚧 in progress, target December 2026. Ingestion, bronze, silver, gold, metric views, automated checks and the dashboard are complete; Genie and a rehearsal of the setup on an empty workspace are next.
+**Status:** 🚧 in progress, target December 2026. Ingestion, bronze, silver, gold, metric views, automated checks, the dashboard and the Databricks App are complete; Genie and a rehearsal of the setup on an empty workspace are next.
 
 > 📊 *Dashboard screenshot: coming before the project is closed.*
 
@@ -26,6 +26,8 @@ flowchart LR
     VOL --> BR
     GO --> MV["Metric views (Unity Catalog)"]
     MV --> DB["AI/BI Dashboard"]
+    MV --> APP["Databricks App (Streamlit)"]
+    API -. forecast .-> APP
     CHK["Daily checks: 26 relations"] -.-> PIPE
     CHK -.-> MV
     CHK -.-> LOG
@@ -62,6 +64,12 @@ flowchart LR
 * Every dataset reads **only the metric views**, so the dashboard and Genie share one formula; presentation (labels, order, time format) stays in the dataset query.
 * The dashboard is edited in the workspace, and its export is versioned in `dashboards/`.
 
+### 8. Databricks App
+* **When is the greenest time to use electricity?** The user picks a region, a duration (1, 2 or 3 hours) and a day; the app shows the greenest and the least green window of that day and, side by side, the greenest window for each day of the week.
+* Below, the greenest window of the **next 48 hours**, from the API forecast, with a line chart.
+* Built with **Streamlit**: menus, table and chart in plain Python, no frontend code. The history comes from **one query on the metric view**, cached, so every click is computed in memory.
+* Queries run as the app's **service principal**, with `SELECT` on the metric view only, granted through app resources.
+
 ---
 
 ## 🚀 Key Engineering Highlights
@@ -73,6 +81,7 @@ flowchart LR
 * **A metric view that answers is not necessarily right.** Every dimension and measure was reconciled against a hand-written query with independent formulas (eight tests, `FULL OUTER JOIN` so that a missing group shows up).
 * **Checks test relations, not numbers.** For example: gold rows equal silver rows, the mix has nine rows per intensity row, the last half hour matches the log. The checks were also run against deliberately broken data, to prove that they can fail.
 * **Clock changes as a test.** In London time the last Sunday of March has 46 half hours and the last Sunday of October 50: seeing them in the gold layer proves that days are cut in London time.
+* **A window can cross midnight.** The app treats the week as a ring. Before choosing, both rules were measured: the ring changes 13% of the daily answers, by 1.4 gCO2/kWh on average, at no extra cost in code.
 * **A missing value must show.** The dashboard reads the five intensity classes from a fixed list, so a class with no regions shows as 0 instead of disappearing; the best and worst hours are computed for the selected region, because they differ from region to region.
 
 ---
@@ -85,6 +94,7 @@ flowchart LR
 * **Orchestration:** Lakeflow Jobs
 * **Semantic layer:** Unity Catalog metric views (YAML, version 1.1)
 * **Visualization:** AI/BI Dashboard, one page with a region filter, exported to the repository as JSON
+* **App:** Databricks Apps, Streamlit, Databricks SQL Connector and SDK, Altair
 * **Version control:** Git folder in Databricks, GitHub, one pull request per layer
 
 ---
@@ -110,6 +120,7 @@ uk-carbon-intensity-lakehouse/
 ├── pipeline/transformations/  # 01_bronze.py, 02_silver.py, 03_gold.sql
 ├── checks/                    # daily checks after the refresh job
 ├── dashboards/                # export of the AI/BI dashboard (.lvdash.json)
+├── app/                       # Databricks App: the three files changed from the Streamlit template
 ├── docs/design.md             # detailed design
 └── exploration/               # first inspection of the API (not part of the pipeline)
 ```
@@ -127,6 +138,7 @@ On a Databricks Free Edition workspace, with this repository cloned as a Git fol
 5. Create the job `uk_carbon_refresh` with the settings in [design.md, section 7](docs/design.md#7-orchestration-job-uk_carbon_refresh).
 6. The job also runs `checks/01_daily_job_checks` as its last task: the summary row must be `0`, otherwise the run fails.
 7. Import `dashboards/uk_carbon_dashboard.lvdash.json` into the workspace, outside the Git folder (an import creates a new dashboard), then publish it ([design.md, section 10](docs/design.md#10-dashboard)).
+8. Create the app: **Databricks Apps → Create app → Hello world → Streamlit**. In the app's source folder in the workspace, overwrite `app.py`, `app.yaml` and `requirements.txt` with the files in `app/`. In the app settings add two resources: the SQL warehouse with the key `sql-warehouse` (`Can use`) and the UC table `portfolio.uk_carbon_gold.metrics_carbon_intensity` (`Can select`). Then deploy ([design.md, section 11](docs/design.md#11-databricks-app)).
 
 *These steps have not yet been rehearsed on an empty workspace: that test is planned before the project is closed.*
 
@@ -138,6 +150,7 @@ On a Databricks Free Edition workspace, with this repository cloned as a Git fol
 * **The heatmap colours are relative to the selected region**, and the best and worst hours are averages over all the data: on a single day the order can differ.
 * **The carbon intensity is a NESO estimate** (`forecast`), not a measured value. Regional data are flagged as beta by NESO.
 * **Free Edition:** serverless only, daily quotas, no commercial use. The job runs the branch checked out in the Git folder.
+* **The forecast in the app is read live from the API**, outside the lakehouse: it is not validated by the daily checks.
 * **Pipeline and job settings live in the workspace**, documented in `design.md`; Databricks Asset Bundles are a possible next step.
 
 ---
@@ -146,4 +159,4 @@ On a Databricks Free Edition workspace, with this repository cloned as a Git fol
 
 *Data: Carbon Intensity API, National Energy System Operator (NESO), CC BY 4.0.* API usage is also subject to the [Terms of Use](https://github.com/carbon-intensity/terms). This project is not endorsed by NESO.
 
-Code released under the **GNU General Public License v3.0** (see the `LICENSE` file at the root of the repository).
+Code released under the **GNU General Public License v3.0** (see the `LICENSE` file at the root of the repository), except the parts of `app/` that come from the Databricks Apps template: they remain under the Databricks licence in `app/LICENSE_DATABRICKS_TEMPLATE`.
