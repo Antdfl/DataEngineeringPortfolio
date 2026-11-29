@@ -3,5 +3,7 @@
 -c constraints.txt
 streamlit~=1.66.1
 pandas~=2.3.3
-databricks-sql-connector
-databricks-sdk
+databricks-sql-connector~=4.10.0
+databricks-sdk~=0.33.0
+requests~=2.34.2
+altair~=5.5.0
