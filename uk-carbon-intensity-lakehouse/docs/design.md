@@ -1,6 +1,6 @@
 # UK Carbon Intensity Lakehouse: design document
 
-Status: draft, sections 1 to 10. Last updated: 2026-11-27.
+Status: draft, sections 1 to 11. Last updated: 2026-11-29.
 
 ## 1. Data source
 
@@ -563,3 +563,121 @@ The three shares of each cell add up to 100 +/- 0.01.
 * A sixth class sent by the API would be dropped by the `LEFT JOIN` of the fixed list. It would show, because the bars would add up to fewer regions than the table.
 * The best and the worst cell are averages over all the data: on a single day the order can be different.
 * Genie on the same metric views has not been tested yet. In the published dashboard a Genie box at the bottom of the page covers part of band 3; it can be closed.
+
+## 11. Databricks App
+
+### 11.1 Purpose
+
+The app answers the question of the project for one person: *when is the greenest time to use electricity in my region, for an appliance that runs for one, two or three hours?* The dashboard (see 10) shows patterns; the app turns them into an answer for a chosen region, duration and day, and adds the forecast of the next 48 hours.
+
+The app is a Python program that runs in the workspace (Databricks Apps), reads the gold layer through a SQL warehouse and Unity Catalog, and is opened in the browser. On Free Edition it can be opened only by users of the same account (see 11.8).
+
+### 11.2 Framework: why Streamlit
+
+Databricks Apps offers templates for Dash, Flask, Gradio, Node.js, Shiny and Streamlit. Streamlit was chosen.
+
+| Reason | Detail |
+|---|---|
+| Everything in Python, no frontend to write | With Flask the page needs HTML templates, CSS and JavaScript for the charts. With Streamlit, `st.selectbox`, `st.metric`, `st.dataframe` and a chart are one line each |
+| The components the app needs are built in | Menus for region, duration and day; a large value for the answer; a table from a pandas DataFrame; a line chart |
+| It fits the use case | The app only reads data (queries on a metric view) and has few users: this is the kind of data app Streamlit was designed for |
+| Time | The project deadline is December 2026: time saved on the frontend goes to the data and to the checks |
+| Verified first | A Streamlit app from the template started on Free Edition and read the metric view before any code was written (see 11.7) |
+
+Trade-offs, accepted:
+
+* Streamlit runs the whole script again at every interaction. Without a cache the app would query the warehouse at every click: the data is cached with `st.cache_data` (see 11.4).
+* There is less control over the layout than in a page written by hand.
+* Streamlit is not suited to apps with many forms, writes or a REST API: for those, Flask or FastAPI would be the right choice.
+
+### 11.3 Identity and permissions
+
+| Item | Setting |
+|---|---|
+| Authorization | App authorization: queries run as the service principal created with the app, the same for every user. User authorization (on behalf of the user) is not used: the data is public and the same for everybody |
+| Resource `sql-warehouse` | The SQL warehouse, permission `Can use` |
+| Resource UC table | The metric view `portfolio.uk_carbon_gold.metrics_carbon_intensity`, permission `Can select`. The resource also grants `USE CATALOG` and `USE SCHEMA`, and removing it revokes all three (checked with `SHOW GRANTS`, see 11.7) |
+| Warehouse ID | Not in the code: `app.yaml` maps the environment variable `DATABRICKS_WAREHOUSE_ID` to the resource with `valueFrom: "sql-warehouse"` |
+| Credentials | Not in the code: `Config()` of the Databricks SDK reads the host, client ID and client secret of the service principal from the environment |
+
+Resources are added in the settings of the app, not with `GRANT` statements, so that the permissions are created and removed together with the app. `SELECT` on the metric view is enough: the service principal has no grant on the gold views below it.
+
+### 11.4 Page and calculations
+
+| Block | Content | Source |
+|---|---|---|
+| Choices | Region (14), duration (1, 2 or 3 hours), day (today in London by default) | Metric view |
+| Left column | Greenest and least green window of the chosen day, with the average | Metric view |
+| Right column | Greenest window for each day of the week, chosen day highlighted | Metric view |
+| Forecast | Greenest window of the next 48 hours and a line chart, with the window shaded | Carbon Intensity API |
+| Footer | Attribution (see 1.2) | |
+
+**History.** One query reads the average week of every region from `metrics_carbon_intensity`: 14 regions x 7 days x 24 hours = 2,352 cells, with the measures `half_hours` and `total_intensity`. The result is cached for one hour, so changing region, duration or day only recomputes in memory.
+
+* The average of a window is weighted: `SUM(total_intensity) / SUM(half_hours)` over the hours of the window, never the average of the hourly averages. The weight matters for the hours that contain more or fewer half hours, for example on the days of the clock change.
+* The week is a ring: after Sunday 23:00 comes Monday 00:00, so a window can cross midnight and the end of the week.
+* For each day the app takes the window with the lowest average (greenest) and the one with the highest (least green). A window that ends on the next day is labelled `(next day)`.
+* The metric view has the hour of the day, not the half hour: historical windows start on the hour.
+
+**Forecast.** The app calls `/regional/intensity/{start}/fw48h`, with `start` rounded down to the half hour, and caches the answer for 15 minutes.
+
+* The answer starts with the half hour in progress and has 96 half hours (48 hours), each with all regions.
+* Only windows that start from now on are kept: a window that has already started cannot be used.
+* The region is matched by name (`shortname` of the API equal to `region` of the metric view).
+* The average of a window is a simple mean: each half hour has one value, so all weights are equal.
+* Forecast windows start on the hour or on the half hour.
+
+### 11.5 Design decisions
+
+| Decision | Reason |
+|---|---|
+| One answer per day, not one per week | The greenest window of the whole week is almost always on a Sunday (in the rows reviewed on 2026-11-29, all but one): true, but of little use. A window for each day answers "if I have to do it on Tuesday, when?" |
+| The chosen day and the whole week side by side | The answer at a glance on the left, the comparison between days on the right, without a switch that hides one of them |
+| The week is a ring | Measured on 2026-11-29 with both rules on all regions and durations: for the best window of the week the rule never changes the answer (0 cases out of 42); for the best window of each day it changes 38 cases out of 294 (13%), always windows starting at 23:00, by 1.4 gCO2/kWh on average (median 0.8, maximum 6.4). The ring is exact and costs no extra code |
+| The least green window is shown | It shows how much is gained by moving the consumption; it is the same function with the maximum instead of the minimum |
+| The regions come from the metric view, not from the silver table `regions` | The service principal can read only the metric view. The names arrive with the cached query, with no extra query and no extra permission |
+| The forecast is filtered by region name | The metric view has the name, not the ID. On 2026-11-29 IDs 1 to 14 had the same names in the API and in the silver layer. If a name changed, the app shows "Forecast not available for this region" instead of failing. Adding the region ID to the metric view was rejected: one more change to the gold layer for a risk with a visible fallback |
+| The forecast is read live from the API, outside the pipeline | It is the only way to show the next 48 hours. It is stated on the page: the forecast is not validated by the checks of section 9 |
+| No automatic sentence comparing history and forecast | It would need a rule for "greener than usual". The numbers are on the page |
+| The template files are kept | See 11.6 |
+
+### 11.6 Files and template licence
+
+The app was created from the Databricks template *Hello world* for Streamlit. Of its eight files, three were modified for this project, and only those are in the repository, in `app/`, with a note at the top:
+
+| File | From the template | Added for this project |
+|---|---|---|
+| `app.py` | The diagnostics block at the top | Everything after it |
+| `app.yaml` | `command`: `streamlit run server.py` | The `env` section with `valueFrom` |
+| `requirements.txt` | `-c constraints.txt`, `streamlit`, `pandas` | `databricks-sql-connector`, `databricks-sdk` |
+
+The other five files of the template (`server.py`, `security.py`, `app_diagnostics.py`, `constraints.txt`, `manifest.yaml`) were not changed and are not in the repository: they come from the template when the app is created. The app is installed by creating it from the template and overwriting the three files (README, How to Reproduce).
+
+The template is distributed under a Databricks licence, which allows copying and redistribution within the use of Databricks services, provided that the licence is included, modified files are marked, and notices are kept. A copy is in `app/LICENSE_DATABRICKS_TEMPLATE`, and each modified file says so at the top. The rest of the repository is under GPL v3; the template parts are not.
+
+Alternative considered: rewrite the three files without any template part (`app.yaml` starting `app.py` directly, no diagnostics, `certifi` pinned in `requirements.txt`). It would remove the manual install step and the template licence, but it was not tested, and it would drop the `SecurityMiddleware` of the template without having read it. Kept as a possible next step.
+
+### 11.7 Checks
+
+| Check (2026-11-28 and 2026-11-29) | Result |
+|---|---|
+| A Streamlit app from the template starts on Free Edition | Yes, in about 15 seconds after the compute is active |
+| The app reads the metric view with `MEASURE()` as the service principal | 508,844 half hours, the same number as a notebook query |
+| Negative test: the UC table resource removed | `INSUFFICIENT_PERMISSIONS` on the catalog, `SHOW GRANTS` empty; restored, 508,844 again |
+| The app can call the API | HTTP 200, 96 half hours, keys `from`, `to`, `regions` |
+| Regions in the forecast | 18 per half hour: IDs 1 to 14 with the same names as the silver layer, plus the aggregates 15 to 18 (see 1.4), never used |
+| Start of the forecast | Requested at 10:06 UTC, first half hour 10:00 to 10:30, last one 48 hours later |
+| App against notebook: London, 2 hours, Sunday | 11:00 to 13:00, 109 gCO2/kWh in both |
+| App against notebook: North Wales & Merseyside, 2 hours, Saturday | 23:00 to 01:00 (next day), 52 gCO2/kWh (51.6 in the notebook) |
+| Forecast chart | The shaded window falls on the lowest part of the curve, for London and for North Wales & Merseyside |
+
+### 11.8 Known limits
+
+* The forecast does not go through the lakehouse: no bronze, no checks, no history. If the API does not answer, the page shows a warning and the historical part still works.
+* The region of the forecast is matched by name (see 11.5).
+* Historical windows start on the hour, forecast windows on the hour or the half hour.
+* The historical answer is an average over all the data: on a single day the best window can be different.
+* The first query after a pause can take a few minutes, while the SQL warehouse starts; then the cache answers.
+* `databricks-sql-connector` and `databricks-sdk` have no pinned version yet.
+* Free Edition: up to three apps per account; an app stops 24 hours after it is started, updated or redeployed; users outside the account cannot open it.
+* Installation has manual steps (template, three files, two resources) and has not been rehearsed on an empty workspace.
