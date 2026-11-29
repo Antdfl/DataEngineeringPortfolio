@@ -596,7 +596,7 @@ Trade-offs, accepted:
 |---|---|
 | Authorization | App authorization: queries run as the service principal created with the app, the same for every user. User authorization (on behalf of the user) is not used: the data is public and the same for everybody |
 | Resource `sql-warehouse` | The SQL warehouse, permission `Can use` |
-| Resource UC table | The metric view `portfolio.uk_carbon_gold.metrics_carbon_intensity`, permission `Can select`. The resource also grants `USE CATALOG` and `USE SCHEMA`, and removing it revokes all three (checked with `SHOW GRANTS`, see 11.7) |
+| Resource UC table | The metric view `portfolio.uk_carbon_gold.metrics_carbon_intensity`, permission `Can select`, key `metrics-carbon-intensity`. The resource also grants `USE CATALOG` and `USE SCHEMA`, and removing it revokes all three (checked with `SHOW GRANTS`, see 11.7) |
 | Warehouse ID | Not in the code: `app.yaml` maps the environment variable `DATABRICKS_WAREHOUSE_ID` to the resource with `valueFrom: "sql-warehouse"` |
 | Credentials | Not in the code: `Config()` of the Databricks SDK reads the host, client ID and client secret of the service principal from the environment |
 
@@ -649,7 +649,7 @@ The app was created from the Databricks template *Hello world* for Streamlit. Of
 |---|---|---|
 | `app.py` | The diagnostics block at the top | Everything after it |
 | `app.yaml` | `command`: `streamlit run server.py` | The `env` section with `valueFrom` |
-| `requirements.txt` | `-c constraints.txt`, `streamlit`, `pandas` | `databricks-sql-connector`, `databricks-sdk` |
+| `requirements.txt` | `-c constraints.txt`, `streamlit`, `pandas` | `databricks-sql-connector`, `databricks-sdk`, `requests`, `altair`, each pinned with `~=` to the version installed and tested on 2026-11-29 |
 
 The other five files of the template (`server.py`, `security.py`, `app_diagnostics.py`, `constraints.txt`, `manifest.yaml`) were not changed and are not in the repository: they come from the template when the app is created. The app is installed by creating it from the template and overwriting the three files (README, How to Reproduce). The app was built and tested with the template at commit `ab1643d9535445c776cd927bd7c86d93c0f78e3f` of [databricks/app-templates](https://github.com/databricks/app-templates) (2026-11-25, folder `streamlit-hello-world-app`): if the template changes, the five files can be taken from that commit.
 
@@ -670,6 +670,7 @@ Alternative considered: rewrite the three files without any template part (`app.
 | App against notebook: London, 2 hours, Sunday | 11:00 to 13:00, 109 gCO2/kWh in both |
 | App against notebook: North Wales & Merseyside, 2 hours, Saturday | 23:00 to 01:00 (next day), 52 gCO2/kWh (51.6 in the notebook) |
 | Forecast chart | The shaded window falls on the lowest part of the curve, for London and for North Wales & Merseyside |
+| Install on a new app following How to Reproduce, step 8 (2026-11-29) | Template at commit `ab1643d`; the three files copied from `app/` and checked with `md5sum`; London, 2 hours, Sunday: 11:00 to 13:00, 110 gCO2/kWh (after the daily run of 2026-11-29); the new service principal received `USE CATALOG` |
 
 ### 11.8 Known limits
 
@@ -678,6 +679,6 @@ Alternative considered: rewrite the three files without any template part (`app.
 * Historical windows start on the hour, forecast windows on the hour or the half hour.
 * The historical answer is an average over all the data: on a single day the best window can be different.
 * The first query after a pause can take a few minutes, while the SQL warehouse starts; then the cache answers.
-* `databricks-sql-connector` and `databricks-sdk` have no pinned version yet.
+* Library versions are pinned with `~=`, so patch releases can still be installed. `databricks-sdk` is pinned to the version preinstalled in the Apps environment (0.33.0), far behind the latest release.
 * Free Edition: up to three apps per account; an app stops 24 hours after it is started, updated or redeployed; users outside the account cannot open it.
-* Installation has manual steps (template, three files, two resources) and has not been rehearsed on an empty workspace.
+* Installation has manual steps (template, three files, two resources) and has been rehearsed in a new app on 2026-11-29, not yet on an empty workspace.
