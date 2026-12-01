@@ -70,6 +70,8 @@ flowchart LR
 * Built with **Streamlit**: menus, table and chart in plain Python, no frontend code. The history comes from **one query on the metric view**, cached, so every click is computed in memory.
 * Queries run as the app's **service principal**, with `SELECT` on the metric view only, granted through app resources.
 
+![UK Carbon Intensity app: greenest and least green 2-hour window for London on Sunday, greenest window for each day of the week, and the 48-hour forecast with the greenest window highlighted](docs/app.png)
+
 ---
 
 ## 🚀 Key Engineering Highlights
