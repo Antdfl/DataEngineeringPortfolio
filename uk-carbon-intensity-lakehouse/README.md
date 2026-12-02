@@ -4,7 +4,7 @@
 
 This project answers that question for the 14 regions of Great Britain. It ingests carbon intensity and generation mix data every day from the public Carbon Intensity API (NESO), processes it through a **medallion architecture** (bronze, silver, gold) on **Databricks Free Edition**, and exposes every formula once, in **Unity Catalog metric views**, for the dashboard, a **Databricks App** and any other tool.
 
-**Status:** 🚧 in progress, target December 2026. Ingestion, bronze, silver, gold, metric views, automated checks, the dashboard and the Databricks App are complete; Genie and a rehearsal of the setup on an empty workspace are next.
+**Status:** 🚧 in progress, target December 2026. Ingestion, bronze, silver, gold, metric views, automated checks, the dashboard, the Databricks App and a Genie agent are complete; a rehearsal of the setup on an empty workspace is next.
 
 ![UK Carbon Intensity dashboard: latest half hour, regions by intensity class, average intensity by day and hour, generation mix in the best and worst hour](docs/dashboard.png)
 
@@ -27,6 +27,8 @@ flowchart LR
     GO --> MV["Metric views (Unity Catalog)"]
     MV --> DB["AI/BI Dashboard"]
     MV --> APP["Databricks App (Streamlit)"]
+    MV --> GEN["Genie agent"]
+    DB -. Genie box .-> GEN
     API -. forecast .-> APP
     CHK["Daily checks: 26 relations"] -.-> PIPE
     CHK -.-> MV
@@ -61,7 +63,7 @@ flowchart LR
 
 ### 7. Dashboard
 * One page, one region filter, three bands: **now** (the latest half hour and the regions by intensity class), **when** (heatmap of the average intensity by day and hour, London time) and **why** (generation mix in the best and in the worst hour of the selected region).
-* Every dataset reads **only the metric views**, so the dashboard and Genie share one formula; presentation (labels, order, time format) stays in the dataset query.
+* Every dataset reads **only the metric views**; presentation (labels, order, time format) stays in the dataset query. The Genie box of the dashboard is linked to an agent that reads the metric views too (see 9).
 * The dashboard is edited in the workspace, and its export is versioned in `dashboards/`.
 
 ### 8. Databricks App
@@ -71,6 +73,11 @@ flowchart LR
 * Queries run as the app's **service principal**, with `SELECT` on the metric view only, granted through app resources.
 
 ![UK Carbon Intensity app: greenest and least green 2-hour window for London on Sunday, greenest window for each day of the week, and the 48-hour forecast with the greenest window highlighted](docs/app.png)
+
+### 9. Genie
+* A **Genie agent** answers questions in plain English on the **two metric views only**. It is linked to the dashboard, in place of the agent that the dashboard generates by itself.
+* Why: asked *How many half hours are there in total?*, the auto-generated agent summed a dashboard dataset that holds a total row and the 14 regions, so it counted everything twice (1,021,720). The agent on the metric views used `MEASURE(half_hours)` and gave the right number (510,860, on 2026-12-01).
+* The agent and the link are created by hand (How to Reproduce, step 9): the dashboard export in `dashboards/` does not contain the link.
 
 ---
 
@@ -97,6 +104,7 @@ flowchart LR
 * **Semantic layer:** Unity Catalog metric views (YAML, version 1.1)
 * **Visualization:** AI/BI Dashboard, one page with a region filter, exported to the repository as JSON
 * **App:** Databricks Apps, Streamlit, Databricks SQL Connector and SDK, Altair
+* **Natural language queries:** AI/BI Genie, one agent on the two metric views
 * **Version control:** Git folder in Databricks, GitHub, one pull request per layer
 
 ---
@@ -141,6 +149,7 @@ On a Databricks Free Edition workspace, with this repository cloned as a Git fol
 6. The job also runs `checks/01_daily_job_checks` as its last task: the summary row must be `0`, otherwise the run fails.
 7. Import `dashboards/uk_carbon_dashboard.lvdash.json` into the workspace, outside the Git folder (an import creates a new dashboard), then publish it ([design.md, section 10](docs/design.md#10-dashboard)).
 8. Create the app: **Databricks Apps → Create app → Hello world → Streamlit**. In the app's source folder in the workspace, overwrite `app.py`, `app.yaml` and `requirements.txt` with the files in `app/`. In the app settings add two resources: the SQL warehouse with the key `sql-warehouse` (`Can use`) and the UC table `portfolio.uk_carbon_gold.metrics_carbon_intensity` with the key `metrics-carbon-intensity` (`Can select`). Then deploy ([design.md, section 11](docs/design.md#11-databricks-app)). The app was built and tested with the template at commit [`ab1643d`](https://github.com/databricks/app-templates/tree/ab1643d9535445c776cd927bd7c86d93c0f78e3f/streamlit-hello-world-app) of `databricks/app-templates` (2026-11-25): if the template has changed since, take the other five files from that commit.
+9. Create the Genie agent: **Genie Agents → New → Select tables manually**, filter **Metric views**, select `metrics_carbon_intensity` and `metrics_generation_mix`, then **Create manually**, and name the agent `UK Carbon Intensity`. In the draft of the dashboard open **Settings → Genie → Link existing Genie Agent**, paste the URL of the agent, then publish the dashboard again. Check: *How many half hours are there in total?* must give the same number as `MEASURE(half_hours)` on `metrics_carbon_intensity` ([design.md, section 12](docs/design.md#12-genie)).
 
 *These steps have not yet been rehearsed on an empty workspace: that test is planned before the project is closed.*
 
@@ -153,6 +162,7 @@ On a Databricks Free Edition workspace, with this repository cloned as a Git fol
 * **The carbon intensity is a NESO estimate** (`forecast`), not a measured value. Regional data are flagged as beta by NESO.
 * **Free Edition:** serverless only, daily quotas, no commercial use. The job runs the branch checked out in the Git folder.
 * **The forecast in the app is read live from the API**, outside the lakehouse: it is not validated by the daily checks.
+* **Genie was checked on two questions with a known answer**, not on every possible question: like any other number, an answer from Genie should be checked against a query.
 * **Pipeline and job settings live in the workspace**, documented in `design.md`; Databricks Asset Bundles are a possible next step.
 
 ---
