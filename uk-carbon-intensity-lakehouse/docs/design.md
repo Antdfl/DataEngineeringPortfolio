@@ -1,6 +1,6 @@
 # UK Carbon Intensity Lakehouse: design document
 
-Status: draft, sections 1 to 11. Last updated: 2026-11-29.
+Status: draft, sections 1 to 12. Last updated: 2026-12-02.
 
 ## 1. Data source
 
@@ -416,7 +416,7 @@ On 2026-11-21 the check cell of `metrics_generation_mix` in the setup notebook g
 
 ### 8.5 Not checked yet
 
-* The `display_name` labels in Genie. In a dashboard they are used in the list of fields (checked on 2026-11-25).
+* Nothing at the moment. The last open point, the `display_name` labels in Genie, was checked on 2026-12-01: Genie uses them in the column headers (see 12.5). In a dashboard they are used in the list of fields (checked on 2026-11-25).
 
 ## 9. Daily checks
 
@@ -516,7 +516,7 @@ The counter, the bar charts and the heatmap show the value as `SUM(...)`. This i
 
 | Decision | Reason |
 |---|---|
-| The datasets read only the metric views | One formula for each measure, shared by the dashboard and Genie. Presentation (the hour as text, the order of the classes) is done in the dataset query, on top of the metric view |
+| The datasets read only the metric views | One formula for each measure. Presentation (the hour as text, the order of the classes) is done in the dataset query, on top of the metric view. For the same reason the datasets are not a source for Genie: `region_list` has a total row (see 12.2) |
 | Averages are computed in the query with `MEASURE(avg_intensity)`, never with the `AVG` of a widget | The `AVG` of rows that are already averages is an average of averages (see 8.3) |
 | The latest half hour is `MAX(half_hour_utc)` among the rows kept by the filter | The key is UTC (see 8.3); London time is only shown. The metric view had only the hour, and "the latest hour" would have mixed two half hours: the dimensions `half_hour_utc` and `half_hour_uk` were added to the metric view on 2026-11-25, instead of an average written by hand in the dashboard |
 | The time is shown as text, with `date_format(half_hour_uk, 'yyyy-MM-dd HH:mm')` | The dashboard offers only 12-hour formats for times |
@@ -533,6 +533,7 @@ The dashboard that is edited lives in the home folder of the user, outside the G
 | A `.lvdash.json` file inside the Git folder becomes a live dashboard. On 2026-11-27 it was created again when the Git folder was switched to the branch that contains the file | The copy in the Git folder is never edited, so that only one dashboard is changed |
 | "Commit to Git" in the dashboard only offers to move the dashboard into the Git folder | Not used |
 | Importing a file creates a new dashboard | To replace the export: move the old copy in the Git folder to the trash, then import the new file into the same folder. Git sees one modified file (on 2026-11-27: 497 insertions, 7 deletions, 698 lines) |
+| The link to the Genie agent (see 12) is saved in the export as a `genieSpace` block with the ID of the agent | The export in the repository does not have it: the ID is valid only in one workspace, so after an import the agent is created and linked by hand anyway (see 12.4) |
 
 The dashboard is published with shared data permissions: viewers run the queries with the credentials of the publisher. The published version is a copy of the draft at the time of publishing, so it must be published again after every change to the draft.
 
@@ -562,7 +563,7 @@ The three shares of each cell add up to 100 +/- 0.01.
 * If two cells had exactly the same average, `ROW_NUMBER()` would pick one of them.
 * A sixth class sent by the API would be dropped by the `LEFT JOIN` of the fixed list. It would show, because the bars would add up to fewer regions than the table.
 * The best and the worst cell are averages over all the data: on a single day the order can be different.
-* Genie on the same metric views has not been tested yet. In the published dashboard a Genie box at the bottom of the page covers part of band 3; it can be closed.
+* In the published dashboard the Genie box at the bottom of the page covers part of band 3; it can be closed. Genie is described in section 12.
 
 ## 11. Databricks App
 
@@ -682,3 +683,66 @@ Alternative considered: rewrite the three files without any template part (`app.
 * Library versions are pinned with `~=`, so patch releases can still be installed. `databricks-sdk` is pinned to the version preinstalled in the Apps environment (0.33.0), far behind the latest release.
 * Free Edition: up to three apps per account; an app stops 24 hours after it is started, updated or redeployed; users outside the account cannot open it.
 * Installation has manual steps (template, three files, two resources) and has been rehearsed in a new app on 2026-11-29, not yet on an empty workspace.
+
+## 12. Genie
+
+### 12.1 Purpose
+
+Genie (AI/BI Genie) answers questions in natural language: it writes a SQL query on the sources it is given, runs it, and shows the answer together with the query. In this project it lets a person who does not write SQL ask questions that the dashboard and the app do not cover. Genie agents were called Genie spaces before.
+
+### 12.2 Why an agent on the metric views
+
+A dashboard can use a Genie agent that it generates by itself, or an existing agent. Both were tested on 2026-12-01 with the same question, *How many half hours are there in total?* The expected answer was 510,860, the number of rows of the gold intensity view after the daily run of that day (see 9.2).
+
+| Agent | Sources | Generated query | Answer |
+|---|---|---|---|
+| Generated by the dashboard | The datasets of the published dashboard | `SUM(half_hours)` on the dataset `region_list` | 1,021,720: wrong |
+| `UK Carbon Intensity`, created for this project | The metric views `metrics_carbon_intensity` and `metrics_generation_mix` | `MEASURE(half_hours)` on `metrics_carbon_intensity` | 510,860: right |
+
+The cause: `region_list` (see 10.2) has 15 rows, `All regions`, which is already the total, and the 14 regions, which add up to the same total. Summing all the rows counts the total twice, like adding the subtotal rows of a `GROUP BY ROLLUP` to the detail rows. The dataset is right for its purpose, the list of the region filter, but it is presentation, not a source.
+
+| Decision | Reason |
+|---|---|
+| The agent reads only the two metric views | The same rule as the dashboard and the app (see 8): each formula is defined once, and an AI uses it like any other client |
+| The agent generated by the dashboard is not used, not even with instructions added | It would still read datasets built for presentation |
+| The agent is linked to the dashboard | The Genie box of the published dashboard answers with the same formulas as the widgets |
+
+### 12.3 Setup
+
+| Item | Setting |
+|---|---|
+| Creation | **Genie Agents → New → Select tables manually**, filter **Metric views**, the two metric views of `portfolio.uk_carbon_gold`, then **Create manually** |
+| Name | `UK Carbon Intensity` |
+| Description, instructions, example questions | None: the suggestions offered by Genie were not accepted |
+| SQL warehouse | Not changed in the settings of the agent; Free Edition has one SQL warehouse |
+| Link to the dashboard | In the draft of the dashboard, **Settings → Genie**: Genie enabled, **Link existing Genie Agent**, the URL of the agent; then the dashboard is published again (see 10.5) |
+
+The URL of the agent contains the address of the workspace, so it is not written in the repository.
+
+### 12.4 The dashboard export
+
+After the link, the export of the dashboard differs from the file in `dashboards/` by one block of five lines in `uiSettings`: `genieSpace`, with `isEnabled`, `enablementMode` and `overrideId`, the ID of the agent. Everything else is identical.
+
+The file in `dashboards/` was not replaced. The ID is valid only in the workspace where the agent was created: after the dashboard is imported into another workspace, the agent has to be created and linked by hand anyway (README, How to Reproduce, step 9). This is the only change to the dashboard that is not in the export (see 10.5).
+
+Not checked: what Databricks does when it imports an export whose `overrideId` does not exist in the workspace. A possible next step is to create the agent from code: the Genie spaces API accepts the configuration as JSON.
+
+### 12.5 Checks
+
+| Check (2026-12-01) | Result |
+|---|---|
+| *How many half hours are there in total?*, agent generated by the dashboard | 1,021,720, expected 510,860: wrong (see 12.2) |
+| The same question, agent `UK Carbon Intensity` | 510,860 from both metric views, with `MEASURE(half_hours)` and `MEASURE(region_half_hours)`: the same queries as two of the daily checks (see 9.2) |
+| *What is the average carbon intensity in London on Sundays between 11:00 and 13:00 London time?* | 109.69 gCO2/kWh, with `MEASURE(avg_intensity)` and `hour_uk >= 11 AND hour_uk < 13`, so the hours 11 and 12: the same window as the app (110, see 11.7) |
+| `display_name` labels | Used by Genie in the column headers ("Region half hours") |
+| The first question in the published dashboard, after the link | 510,860; the answer says that it used `metrics_carbon_intensity` |
+
+Each answer was compared with a number already checked, and the generated query was read.
+
+### 12.6 Known limits
+
+* Two questions with a known answer are a good sign, not a guarantee: a new question can still be misread.
+* *Half hours in total* is ambiguous: 510,860 pairs of region and half hour, or 36,490 half hours. The agent chose the first reading.
+* The agent has no instructions and no example questions. The Benchmark tab, which measures the answers on questions with known answers, has not been used.
+* A person who does not write SQL cannot check the generated query: Genie is as reliable as the semantic layer it reads.
+* The agent and its link to the dashboard are not in the repository (see 12.4).
