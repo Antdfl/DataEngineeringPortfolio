@@ -4,7 +4,7 @@
 
 This project answers that question for the 14 regions of Great Britain. It ingests carbon intensity and generation mix data every day from the public Carbon Intensity API (NESO), processes it through a **medallion architecture** (bronze, silver, gold) on **Databricks Free Edition**, and exposes every formula once, in **Unity Catalog metric views**, for the dashboard, a **Databricks App** and any other tool.
 
-**Status:** 🚧 in progress, target December 2026. Ingestion, bronze, silver, gold, metric views, automated checks, the dashboard, the Databricks App and a Genie agent are complete; a rehearsal of the setup on an empty workspace is next.
+**Status:** 🚧 in progress, target December 2026. Ingestion, bronze, silver, gold, metric views, automated checks, the dashboard, the Databricks App and a Genie agent are complete; the setup below was rehearsed on an empty workspace in December 2026.
 
 ![UK Carbon Intensity dashboard: latest half hour, regions by intensity class, average intensity by day and hour, generation mix in the best and worst hour](docs/dashboard.png)
 
@@ -139,19 +139,19 @@ uk-carbon-intensity-lakehouse/
 
 ## ▶️ How to Reproduce
 
-On a Databricks Free Edition workspace, with this repository cloned as a Git folder. The API needs no key.
+On a Databricks Free Edition workspace, with this repository cloned as a Git folder (**Workspace → Create → Git folder**, with the URL of this repository: a public repository needs no Git credentials). The API needs no key.
 
 1. Run `setup/00_create_catalog_schema_volume` and `setup/02_create_layer_schemas`. (`setup/01` is only for ingestion logs created before 2026-11-11.)
-2. Run `ingestion/01_ingest_regional_api` with `mode` = `backfill`, a start and an end date, `block_days` = `7`, and `max_windows` raised to the number of windows you want (the guard stops at 30 by default). Re-download the days around each year end with `block_days` = `1` ([design.md, 1.5](docs/design.md#15-design-consequences)).
-3. Create the pipeline `uk_carbon_pipeline` with the settings in [design.md, section 6](docs/design.md#6-pipeline-uk_carbon_pipeline) and run it.
+2. Run `ingestion/01_ingest_regional_api` for the backfill. Set the widgets before running the whole notebook: run the cells up to the one that creates the widgets, open them (in the new notebook view: **View → Side panel → Parameters**), set **On widget change** to **Do nothing** (the default runs the notebook again at every change), then set `mode` = `backfill`, a start and an end date, `block_days` = `7`, and `max_windows` raised to the number of windows you want (the guard stops at 30 by default), and only then run all. The end date is excluded: with today's date the data stop at the last midnight (UTC). Re-download the days around each year end with `block_days` = `1`: `start_date` = `2024-12-27` and `end_date` = `2025-01-03`, then `start_date` = `2025-12-26` and `end_date` = `2026-01-02` ([design.md, 1.5](docs/design.md#15-design-consequences)). Finally run it once with `mode` = `update` and `lookback_hours` = `48`, as the job does, to bring the data up to the latest half hour.
+3. Create the pipeline `uk_carbon_pipeline` (**Jobs & Pipelines → Create → ETL pipeline**) with the settings in [design.md, section 6](docs/design.md#6-pipeline-uk_carbon_pipeline). The pipeline editor creates the pipeline with a folder of its own and an empty file: in the pipeline settings change the name, the **Root folder** and the **Source code** to the folders in the Git folder, and check the files in the **Pipeline** tab of the left panel. Run a **Dry run** first (0 errors, 9 datasets), then run the pipeline.
 4. Run `setup/03_create_metric_views`.
-5. Create the job `uk_carbon_refresh` with the settings in [design.md, section 7](docs/design.md#7-orchestration-job-uk_carbon_refresh).
-6. The job also runs `checks/01_daily_job_checks` as its last task: the summary row must be `0`, otherwise the run fails.
-7. Import `dashboards/uk_carbon_dashboard.lvdash.json` into the workspace, outside the Git folder (an import creates a new dashboard), then publish it ([design.md, section 10](docs/design.md#10-dashboard)).
+5. Create the job `uk_carbon_refresh` with the settings in [design.md, section 7](docs/design.md#7-orchestration-job-uk_carbon_refresh). In the retry policy of the two notebook tasks clear **Enable serverless auto-optimization** (otherwise the retries become "Immediately, at most 3x"); set the time of the schedule with **Schedule type: Advanced** and check the time zone before saving; at the end check that **Performance optimized** is still off, because adding tasks can turn it on. **⋮ → View as code** shows the job as YAML, to compare with design.md.
+6. The job also runs `checks/01_daily_job_checks` as its last task: the summary row must be `0`, otherwise the run fails. The same notebook can be run by hand after step 4, before the first run of the job.
+7. Download `dashboards/uk_carbon_dashboard.lvdash.json` (on GitHub: **Download raw file**) and import it into the workspace, outside the Git folder (**Import** from the menu of your user folder; an import creates a new dashboard), then publish it ([design.md, section 10](docs/design.md#10-dashboard)).
 8. Create the app: **Databricks Apps → Create app → Hello world → Streamlit**. In the app's source folder in the workspace, overwrite `app.py`, `app.yaml` and `requirements.txt` with the files in `app/`. In the app settings add two resources: the SQL warehouse with the key `sql-warehouse` (`Can use`) and the UC table `portfolio.uk_carbon_gold.metrics_carbon_intensity` with the key `metrics-carbon-intensity` (`Can select`). Then deploy ([design.md, section 11](docs/design.md#11-databricks-app)). The app was built and tested with the template at commit [`ab1643d`](https://github.com/databricks/app-templates/tree/ab1643d9535445c776cd927bd7c86d93c0f78e3f/streamlit-hello-world-app) of `databricks/app-templates` (2026-11-25): if the template has changed since, take the other five files from that commit.
-9. Create the Genie agent: **Genie Agents → New → Select tables manually**, filter **Metric views**, select `metrics_carbon_intensity` and `metrics_generation_mix`, then **Create manually**, and name the agent `UK Carbon Intensity`. In the draft of the dashboard open **Settings → Genie → Link existing Genie Agent**, paste the URL of the agent, then publish the dashboard again. Check: *How many half hours are there in total?* must give the same number as `MEASURE(half_hours)` on `metrics_carbon_intensity` ([design.md, section 12](docs/design.md#12-genie)).
+9. Create the Genie agent: **Genie Agents → New → Select tables manually**, filter **Metric views**, select `metrics_carbon_intensity` and `metrics_generation_mix`, then **Create manually**. Name the agent `UK Carbon Intensity`: the title at the top of the page cannot be edited there, use **Configure → About**, section **About this agent** at the bottom, pencil icon. In the draft of the dashboard open **Settings → Genie → Link existing Genie Agent**, paste the URL of the agent, then publish the dashboard again. Check: *How many half hours are there in total?* must give the same number as `MEASURE(half_hours)` on `metrics_carbon_intensity` ([design.md, section 12](docs/design.md#12-genie)).
 
-*These steps have not yet been rehearsed on an empty workspace: that test is planned before the project is closed.*
+*These steps were rehearsed from 2 to 4 December 2026 on a new Free Edition account: after the scheduled run of 4 December both workspaces had the same 512,876 rows of carbon intensity and 4,615,884 rows of generation mix, and all the checks passed.*
 
 ---
 
@@ -162,7 +162,7 @@ On a Databricks Free Edition workspace, with this repository cloned as a Git fol
 * **The carbon intensity is a NESO estimate** (`forecast`), not a measured value. Regional data are flagged as beta by NESO.
 * **Free Edition:** serverless only, daily quotas, no commercial use. The job runs the branch checked out in the Git folder.
 * **The forecast in the app is read live from the API**, outside the lakehouse: it is not validated by the daily checks.
-* **Genie was checked on two questions with a known answer**, not on every possible question: like any other number, an answer from Genie should be checked against a query.
+* **Genie was checked on two questions with a known answer**, not on every possible question: like any other number, an answer from Genie should be checked against a query. The same question can produce different queries: in the dashboard Genie once counted the rows of the metric view with `COUNT(*)` instead of using the measure `half_hours`, and the number was right only because `half_hours` is defined as `COUNT(1)` ([design.md, 12.6](docs/design.md#126-known-limits)).
 * **Pipeline and job settings live in the workspace**, documented in `design.md`; Databricks Asset Bundles are a possible next step.
 
 ---
