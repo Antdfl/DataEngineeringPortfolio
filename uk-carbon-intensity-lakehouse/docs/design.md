@@ -1,6 +1,6 @@
 # UK Carbon Intensity Lakehouse: design document
 
-Status: draft, sections 1 to 12. Last updated: 2026-12-02.
+Status: draft, sections 1 to 12. Last updated: 2026-12-04.
 
 ## 1. Data source
 
@@ -317,12 +317,14 @@ The pipeline settings live in the workspace, not in the repository. They are rec
 | Setting | Value |
 |---|---|
 | Name | `uk_carbon_pipeline` |
-| Type | ETL pipeline, created with "Add existing assets" |
+| Type | ETL pipeline (**Jobs & Pipelines → Create → ETL pipeline**). The editor creates it with a folder of its own and an empty file; the name, the root folder and the source code are then changed in the pipeline settings, and the files are checked in the **Pipeline** tab of the left panel |
 | Pipeline mode | Triggered |
 | Compute | Serverless |
 | Root folder | `uk-carbon-intensity-lakehouse/pipeline` (in the Git folder) |
 | Source code | The folder `transformations/` |
 | Default catalog and schema | `portfolio`, `uk_carbon_bronze` |
+
+Before the first run, a **Dry run** validates the pipeline graph: 0 errors and 9 datasets (rehearsal of 2026-12-02).
 
 Source files are plain Python or SQL files, not notebooks; the pipeline chooses the language from the file extension. They are numbered (`01_bronze.py`, `02_silver.py`, `03_gold.sql`) for readers; the execution order is decided by the pipeline graph.
 
@@ -332,19 +334,19 @@ Source files are plain Python or SQL files, not notebooks; the pipeline chooses 
 
 | Task | Type | Settings | Retries |
 |---|---|---|---|
-| `ingest_update` | Notebook `ingestion/01_ingest_regional_api` from the Git folder, serverless | Parameters `mode` = `update`, `lookback_hours` = `48` | 2 retries (3 attempts in total), 10 minutes apart; serverless auto-optimization disabled |
+| `ingest_update` | Notebook `ingestion/01_ingest_regional_api` from the Git folder, serverless | Parameters `mode` = `update`, `lookback_hours` = `48` | 2 retries (3 attempts in total), 10 minutes apart; serverless auto-optimization disabled (in the Retry Policy **Enable serverless auto-optimization** is selected by default and turns the retries into "Immediately, at most 3x": clear it) |
 | `refresh_pipeline` | Pipeline `uk_carbon_pipeline`, no full refresh | Depends on `ingest_update`; runs only if it succeeded | 1 retry (2 attempts in total), 5 minutes apart |
-| `daily_checks` | Notebook `checks/01_daily_job_checks` from the Git folder, serverless | Depends on `refresh_pipeline` | None (a check in `KO` does not recover by trying again) |
+| `daily_checks` | Notebook `checks/01_daily_job_checks` from the Git folder, serverless | Depends on `refresh_pipeline` | None (a check in `KO` does not recover by trying again); serverless auto-optimization disabled as in the first task |
 
 ### 7.2 Job settings
 
 | Setting | Value | Reason |
 |---|---|---|
-| Schedule | Every day at 18:10, Europe/Rome | One file per day is enough for this project |
+| Schedule | Every day at 18:10, Europe/Rome, set with **Schedule type: Advanced** (the Simple type has no time of day). Check the time zone before saving: in the rehearsal it was lost after **Show cron syntax** was turned off | One file per day is enough for this project |
 | Update window | The last 48 hours, ending at the current time rounded down to the half hour (2 x 48 + 1 = 97 half hours, see 1.3) | The window is twice the interval: if one day fails, the next run fills the gap. The overlap is removed by the silver deduplication |
 | Notifications | Email on job failure only | One message, after all retries |
 | Maximum concurrent runs | 1, with queueing on | A second run waits for the first one instead of overlapping |
-| Performance optimized | Off (standard mode) | Lower cost; the slower start (4 to 6 minutes according to the documentation) is acceptable for a daily run |
+| Performance optimized | Off (standard mode); check it after the tasks are added, because in the rehearsal the editor turned it on | Lower cost; the slower start (4 to 6 minutes according to the documentation) is acceptable for a daily run |
 
 ### 7.3 Behaviour and measurements
 
@@ -353,6 +355,7 @@ Source files are plain Python or SQL files, not notebooks; the pipeline chooses 
 * Measured in standard mode, on the scheduled runs of 2026-11-16 and 2026-11-17: a run takes between 8.4 and 10.4 minutes. The API call takes about 4 seconds; most of the rest is compute start for the two tasks.
 * Measured on 2026-11-22, in standard mode: the scheduled run of 18:10 (two tasks) took 8 minutes 36 seconds. A manual run at 21:28 with the third task took 15 minutes 56 seconds: `ingest_update` 3 minutes 16 seconds, `refresh_pipeline` 8 minutes 34 seconds, `daily_checks` 4 minutes 5 seconds. The duration of `refresh_pipeline` varied from 5 minutes 3 seconds to 8 minutes 34 seconds between the two runs; the cause is not known.
 * When a second run is queued, the waiting time is included in the duration of its first task.
+* The definition of the job can be read with **⋮ → View as code** (YAML, read only) and compared with 7.1 and 7.2. Default values, such as one concurrent run, do not appear in it.
 * Known limitation: the job runs the code of the branch currently checked out in the Git folder. While the schedule is active, the Git folder must stay on a tested branch.
 
 ## 8. Metric views
@@ -712,10 +715,10 @@ The cause: `region_list` (see 10.2) has 15 rows, `All regions`, which is already
 | Item | Setting |
 |---|---|
 | Creation | **Genie Agents → New → Select tables manually**, filter **Metric views**, the two metric views of `portfolio.uk_carbon_gold`, then **Create manually** |
-| Name | `UK Carbon Intensity` |
+| Name | `UK Carbon Intensity`, set in **Configure → About**, section **About this agent**, pencil icon: the title at the top of the page cannot be edited there |
 | Description, instructions, example questions | None: the suggestions offered by Genie were not accepted |
 | SQL warehouse | Not changed in the settings of the agent; Free Edition has one SQL warehouse |
-| Link to the dashboard | In the draft of the dashboard, **Settings → Genie**: Genie enabled, **Link existing Genie Agent**, the URL of the agent; then the dashboard is published again (see 10.5) |
+| Link to the dashboard | In the draft of the dashboard, **Settings → Genie**: Genie enabled, **Link existing Genie Agent**, the URL of the agent (the field then shows the ID of the agent); then the dashboard is published again (see 10.5) |
 
 The URL of the agent contains the address of the workspace, so it is not written in the repository.
 
@@ -739,10 +742,13 @@ Not checked: what Databricks does when it imports an export whose `overrideId` d
 
 Each answer was compared with a number already checked, and the generated query was read.
 
+Rehearsal on an empty workspace (2026-12-04, see the README): the agent created with these steps answered *How many half hours are there in total?* with 512,876, using `MEASURE(half_hours)` on `metrics_carbon_intensity`, the same as check 25 of that day. In the published dashboard, after the link, the same question also gave 512,876, but with `COUNT(*)` on `metrics_carbon_intensity` (see 12.6).
+
 ### 12.6 Known limits
 
 * Two questions with a known answer are a good sign, not a guarantee: a new question can still be misread.
 * *Half hours in total* is ambiguous: 510,860 pairs of region and half hour, or 36,490 half hours. The agent chose the first reading.
 * The agent has no instructions and no example questions. The Benchmark tab, which measures the answers on questions with known answers, has not been used.
 * A person who does not write SQL cannot check the generated query: Genie is as reliable as the semantic layer it reads.
+* The same question can produce different queries. In the published dashboard of the rehearsal Genie counted the rows of `metrics_carbon_intensity` with `COUNT(*)` instead of using the measure `half_hours`. The number was right only because `half_hours` is defined as `COUNT(1)`; on `metrics_generation_mix`, which has one row per fuel, a row count would not give the number of half hours. Reading the generated query is part of every check.
 * The agent and its link to the dashboard are not in the repository (see 12.4).
