@@ -62,15 +62,19 @@ Each layer goes through its own pull request, with its tests and its documentati
 
 ### Certifications
 
+**Technical**
+
 - 🏅 **Databricks Certified Professional Data Engineer** (September 2026)
 - 🏅 **Databricks Certified Data Engineer Associate** (July 2026)
 - 🏅 **Oracle Cloud Infrastructure 2025 Certified AI Foundations Associate** (July 2025)
 - 🏅 **GitHub Copilot Certification** (July 2025)
 - 🏅 **Oracle APEX Professional** (2024)
 - 🏅 **Professional Scrum Developer I** (2019)
-- 🏅 **100 Days of Code: The Complete Python Pro Bootcamp** (Udemy, April 2026)
-- 🏅 **Cambridge Advanced (CAE), C1 English**
+
+**Languages**
+
 - 🏅 **DELE C1, Instituto Cervantes, C1 Spanish** (February 2026)
+- 🏅 **Cambridge Advanced (CAE), C1 English** (September 2020)
 
 ---
 
