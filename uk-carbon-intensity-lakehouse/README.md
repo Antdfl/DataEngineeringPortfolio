@@ -4,8 +4,7 @@
 
 This project answers that question for the 14 regions of Great Britain. It ingests carbon intensity and generation mix data every day from the public Carbon Intensity API (NESO), processes it through a **medallion architecture** (bronze, silver, gold) on **Databricks Free Edition**, and exposes every formula once, in **Unity Catalog metric views**, for the dashboard, a **Databricks App** and any other tool.
 
-✅ Status: complete (December 2026). All stages, from ingestion to Genie, are in place, and the full setup was rehearsed on an empty workspace.
-🎤 To be presented at the Databricks User Group Italia Centrale on 17 December 2026.
+**Status:** ✅ complete (December 2026). All stages, from ingestion to Genie, are in place, and the full setup was rehearsed on an empty workspace.
 
 ![UK Carbon Intensity dashboard: latest half hour, regions by intensity class, average intensity by day and hour, generation mix in the best and worst hour](docs/dashboard.png)
 
