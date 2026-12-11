@@ -20,15 +20,15 @@ My Python projects are in **[MyProfessionalPortfolio](https://github.com/Antdfl/
 
 | # | Project | In one line | Status |
 |---|---|---|---|
-| 01 | **[UK Carbon Intensity Lakehouse](uk-carbon-intensity-lakehouse/)** | A medallion lakehouse on Databricks that answers a simple question: in which hour is the electricity of a region in Great Britain cleanest? | 🚧 In progress, target December 2026 |
+| 01 | **[UK Carbon Intensity Lakehouse](uk-carbon-intensity-lakehouse/)** | A medallion lakehouse on Databricks that answers a simple question: in which hour is the electricity of a region in Great Britain cleanest? | ✅ Complete (December 2026) |
 
 ### 01 · UK Carbon Intensity Lakehouse
 
 - **Data:** carbon intensity and generation mix for the 14 regions of Great Britain, every half hour, from November 2024 onwards. Over 500,000 rows of carbon intensity (one per region and half hour) and over 4.5 million rows of generation mix, refreshed every day.
-- **Architecture:** a Python notebook calls the API and lands the raw JSON files in a volume; one Lakeflow Spark Declarative Pipeline builds bronze (Auto Loader), silver (expectations and AUTO CDC) and gold (materialized views); Unity Catalog metric views hold every formula once, so the dashboard and any other tool read the same numbers.
+- **Architecture:** a Python notebook calls the API and lands the raw JSON files in a volume; one Lakeflow Spark Declarative Pipeline builds bronze (Auto Loader), silver (expectations and AUTO CDC) and gold (materialized views); Unity Catalog metric views hold every formula once, so the dashboard, a Databricks App and a Genie agent read the same numbers.
 - **Engineering choices:** idempotent ingestion with a completeness flag for every call and a guard against oversized backfills; timestamps stored in UTC and shown in London time; 26 automated checks after every daily refresh, tested against deliberately broken data.
-- **Stack:** Databricks Free Edition, Python, SQL, Delta Lake, Auto Loader, Lakeflow Spark Declarative Pipelines, Lakeflow Jobs, Unity Catalog, AI/BI Dashboard.
-- **Done so far:** ingestion, bronze, silver and gold. **Under way:** metric views, automated checks as a job task, dashboard.
+- **Stack:** Databricks Free Edition, Python, SQL, Delta Lake, Auto Loader, Lakeflow Spark Declarative Pipelines, Lakeflow Jobs, Unity Catalog, AI/BI Dashboard, AI/BI Genie, Databricks Apps (Streamlit).
+- **Status:** complete. Ingestion, bronze, silver, gold, metric views, a daily job with automated checks, dashboard, Databricks App and Genie agent are all in place; the whole setup was rehearsed from scratch on a new workspace in December 2026.
 - **Detailed design:** [docs/design.md](uk-carbon-intensity-lakehouse/docs/design.md).
 - **Data source:** Carbon Intensity API, National Energy System Operator (NESO), CC BY 4.0. This project is not endorsed by NESO.
 
@@ -80,7 +80,7 @@ Each layer goes through its own pull request, with its tests and its documentati
 DataEngineeringPortfolio/
 ├── README.md                          # this page: overview of all projects
 ├── LICENSE
-└── uk-carbon-intensity-lakehouse/     # project 01, in progress
+└── uk-carbon-intensity-lakehouse/     # project 01, complete
 ```
 
 ### Project Folder Convention
@@ -122,4 +122,4 @@ Released under the **GNU General Public License v3.0** (see `LICENSE`). Starter 
 
 ---
 
-**Last Updated:** November 2026
+**Last Updated:** December 2026
